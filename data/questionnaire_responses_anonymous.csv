@@ -1,0 +1,9 @@
+participant,q2_play_frequency,q3_horror_frequency,q4,q5,q6,q7,q8,q9,q10,q11,q12,q13
+P1,Weekly,Monthly,5,4,4,5,4,5,4,5,5,2
+P2,Daily,Weekly,5,5,4,4,5,4,5,5,5,1
+P3,A few times a year,A few times a year,4,4,4,5,4,4,4,5,4,2
+P4,Weekly,Weekly,5,5,5,4,5,5,4,5,5,2
+P5,Monthly,Never,4,4,5,4,4,4,5,5,4,1
+P6,Daily,Monthly,5,4,5,5,4,5,5,5,5,2
+P7,Monthly,A few times a year,4,5,4,4,4,5,4,5,4,1
+P8,Daily,Weekly,3,4,3,4,3,3,4,4,4,1

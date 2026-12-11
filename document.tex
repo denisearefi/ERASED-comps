@@ -1,0 +1,463 @@
+\documentclass[10pt,twocolumn]{article}
+
+% use the oxycomps style file
+\usepackage{oxycomps}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\input{stats.tex}
+
+% read references.bib for the bibtex data
+\bibliography{references}
+
+\newcommand{\repourl}{https://github.com/denisearefi/ERASED-comps}
+\newcommand{\gamelink}{https://drive.google.com/file/d/1naVG5O8fU_lgR7NW-A84n3reVHuesX_q/view?usp=sharing}
+
+\pdfinfo{
+    /Title (ERASED: Telling a Psychological Horror Story Through Space, Light, and Sound)
+    /Author (Denise Artiga)
+}
+
+\title{ERASED: Telling a Psychological Horror Story \\ Through Space, Light, and Sound}
+\author{Denise Artiga}
+\affiliation{Computer Science and Media Arts and Culture, Occidental College \\ Faculty supervisor: Hector M.\ Camarillo Abad \\ December 2026}
+\email{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent ERASED is a first-person psychological horror game built in Unreal Engine 5.8 as a one-person project. The player is Margaret Hale, who wakes in a hospital remembering one person no one else does, and returns to the laboratory where she worked to find that a government program will erase a city's memory at midnight. The project asks whether a horror story about memory and erasure can be told mainly through the environment (architecture, lighting, color, sound, and found documents) after a short narrated opening, instead of relying on cutscenes and exposition throughout, and whether players can still find their way without explicit guidance. I describe the design decisions behind the level, the clues, the puzzle, and the audio, and evaluate the result with an informal anonymous questionnaire completed by \NN\ players. Players rated the story (mean \Mstory/5), atmosphere (\Matmo/5), and playability (\Mplay/5) highly and rated the game as ``too intense'' rarely (\Mintense/5). Open-ended answers, however, consistently reported that interactable objects and next objectives were hard to notice, so guiding attention emerged as the main open problem. I discuss the limits of this small sample, the ethical questions the project raised, and, in appendices, how to rebuild the game and how its code is organized.
+\end{abstract}
+
+%=====================================================================
+\section{Problem Statement}
+%=====================================================================
+Games ask something of their audience that film and prose do not: the player must act. In horror this creates a tension. Fear depends on feeling vulnerable and uncertain, but the usual tools for delivering a story, such as long cutscenes, narrated exposition, and on-screen text, take control away and break the mood. One response is to move the story into the space itself, so that the player assembles events from what was left behind. This is often called \textit{environmental storytelling} \cite{FernandezVara2011GameSpaces,Jenkins2004GameDesign}.
+
+ERASED is my attempt to apply that idea to a specific story. Margaret Hale wakes in a hospital remembering her partner Matt, whom no one else remembers. She returns to the laboratory where they worked and finds that a government program, sold to its own staff as trauma treatment, is about to broadcast a signal that will make a city forget. The player recovers this history by exploring, then uses it to solve the one puzzle that can stop the broadcast.
+
+The difficulty of the project is that every design decision in a game has a technical side and an experiential side. Light, color, sound, level layout, and the wording and look of a clue are all choices that decide whether a player understands the story, feels dread, and knows where to go next. As a double major in Computer Science and Media Arts and Culture, I wanted a project where neither side could be handed to the other. Building a complete, playable level in a modern engine, with original puzzles, a cast of voice actors, a composer, and a playtest, is also comparable in scope to an upper-level elective project in game development, but with the added burden of making a story legible without telling it directly.
+
+The questions I set out to answer were:
+\begin{enumerate}
+  \item[\textbf{RQ1}] Can a psychological horror story about memory and erasure be understood by players when it is delivered mainly through the environment?
+  \item[\textbf{RQ2}] Can lighting, color, and sound create the intended mood (tension and dread) while the game stays playable, meaning players usually know where to go and how to interact?
+  \item[\textbf{RQ3}] Do the horror elements add tension and unease without making the experience uncomfortable for players?
+\end{enumerate}
+
+The topic also has a societal side that shaped the story. The fictional program treats people as ``procedure,'' assumes consent instead of asking for it, and makes memory something an institution can take away. Although the story is fictional, it dramatizes questions that are ordinary in daily life. Hospitals, schools, employers, governments, and technology companies all collect and keep personal information, and the people it describes often have little say in how it is stored, used, or shared. Consent is often treated as a box to check, a form signed once, when it should be an ongoing agreement that a person understands and can withdraw. Memory makes the stakes personal. Memory holds a person's identity, relationships, and sense of what happened to them. Research makes these questions concrete. Studies depend on people's trust, and the history of research on human subjects, which produced the Belmont Report \cite{Belmont1979}, shows what happens when institutions put their own goals ahead of the people they study. I wanted the game's horror to come from this kind of loss of control, a person kept from information about herself, and not from monsters. The project also let me practice the principle in a small way, since I ran a playtest with human participants. Section~\ref{sec:ethics} discusses both the themes in the game and the ethical considerations involved in its development and evaluation. The scope is one playable vertical slice of about fifteen minutes, built by one developer and evaluated with a playtest of eight players. The evaluation is descriptive and not a controlled experiment.
+
+%=====================================================================
+\section{Technical Background}
+%=====================================================================
+This section defines the concepts needed to understand the design choices and the results. It assumes a reader who knows computer science but not game design.
+
+\textbf{Real-time rendering and global illumination.} A game must draw every frame in a fraction of a second, and how a scene looks depends heavily on light. \emph{Direct} light travels straight from a source to a surface. \emph{Global illumination} adds light that bounces between surfaces, which is why a shadowed corner still reads as lit by the room around it. Real-time engines approximate this bounced light. Because the approximation updates as lights change, an artist can re-light a whole environment late in a project and see the result immediately instead of waiting for a long precomputation.
+
+\textbf{Color properties and color grading.} Color is usually described by three properties. \emph{Hue} is the kind of color (red, green, blue). \emph{Saturation} is how pure or washed-out it is. \emph{Brightness} (or value) is how light or dark it is. \emph{Color grading} is a post-process step that shifts these properties across the whole rendered image, as in film, so that a whole scene takes on a consistent look. A \emph{palette} is the small set of colors a project allows itself.
+
+\textbf{Diegetic and non-diegetic elements.} The \emph{diegesis} is the fictional world. A \emph{diegetic} element exists inside that world (a note on a desk, a radio playing in the room). A \emph{non-diegetic} element exists only for the player (a menu, a button prompt, a background score). Designers must decide whether to guide the player with diegetic cues, which protect immersion but can be missed, or non-diegetic cues, which are clear but remind the player they are playing.
+
+\textbf{Game audio.} \emph{Room tone} is the continuous low sound of a space, such as hum or air movement. Audio can be placed in the world so that it comes from a direction and fades with distance, or played flat without position, such as narration or music. Voice lines can be triggered by where the player is or by what the player has done.
+
+\textbf{Ordinal ratings and descriptive statistics.} A Likert item asks a person to rate agreement on an ordered scale, here 1 to 5. The numbers are ordered but the gaps between them are not guaranteed to be equal, so averages are descriptive summaries and not exact measurements. A \emph{ceiling effect} happens when most responses cluster at the top of the scale, so the scale cannot show differences among good results. \emph{Social desirability bias} is the tendency to answer in a way that pleases the person asking.
+
+\textbf{Languages, libraries, and frameworks.} ERASED was built in Unreal Engine 5.8 \cite{EpicUnreal}, a game engine: software that handles rendering, physics, audio, and input, so a developer builds a game's content and rules on top of it. The rules are written in \emph{Blueprint}, Unreal's visual scripting language. Instead of typing code, the developer places nodes on a graph and connects them with wires. Some nodes are events, such as ``the player entered this area'' or ``a key was pressed,'' and the wires lead to actions, such as playing a sound, showing a message, or opening a door. Blueprint has the same building blocks as written code (variables, functions, and reusable classes), and in ERASED it controls everything the player can do. A C++ toolchain was needed only to package the game. Environment assets came from the Fab marketplace. Clue graphics were made in Procreate Dreams and with Python scripts using Pillow, NumPy, SciPy, and OpenCV. The radio voice was synthesized with the open-source Kokoro model \cite{Kokoro2025}, and human actors voiced the principal characters.
+
+%=====================================================================
+\section{Prior Work}
+\label{sec:prior}
+%=====================================================================
+Many games already tell stories through space, and many are scary. ERASED does not try to be the first of either, so this section does not survey games in general. It groups the research and design writing I relied on into four threads and a short survey of existing games, and says in each case what I took from it.
+
+\subsection{Environmental and spatial storytelling}
+The term \emph{environmental storytelling} comes from theme-park design, where, as Carson put it, ``the story element is infused into the physical space a guest walks or rides through'' \cite{FernandezVara2011GameSpaces}. Jenkins brought the idea to games under the name \emph{narrative architecture}; as Fern{\'a}ndez-Vara summarizes it, designers create \emph{evocative spaces} that draw on stories players already know, and \emph{micronarratives}, short events that carry the emotional conflict \cite{Jenkins2004GameDesign,FernandezVara2011GameSpaces}.
+
+Fern{\'a}ndez-Vara sharpened this into \emph{indexical storytelling} \cite{FernandezVara2011GameSpaces}. Using Peirce's idea of an \emph{index}, a sign physically connected to the thing it points to (smoke indicates fire), she argues that the story is built from \emph{traces}: remains of past events that the player must interpret and connect. What makes the idea useful for design is that reading the space and learning about past events are required to traverse the game successfully, so the story is tied to play and is not decoration. She distinguishes the history of the game world from the history of the player, and describes two patterns that match ERASED closely. In \emph{detective work}, the gameplay is discovering what happened before the player arrived, through examining the environment and reading documents. In \emph{interpretation of remains}, objects left by earlier agents, such as scribbles on walls or audio recordings, let players form their own understanding of events, and different players may reach different interpretations.
+
+The same paper identifies a problem for any designer who wants to guide a player. Signage and tutorials are indices that tell the player what to do, but when they refer to the controller (``press A to jump''), they point outside the fictional world and can break its coherence. These are \emph{extradiegetic} indices. This tension between clear guidance and an intact fiction is exactly where my playtest later showed trouble (Section~\ref{sec:results}).
+
+\textit{How this shaped ERASED.} Every clue is a trace of the program's past, and the final puzzle can only be solved by reading them, so I treated clues as indices and not as backstory. ERASED only uses the history of the world. It does not let the player leave traces, which the paper identifies as a rarer and promising direction, so I leave that out of scope.
+
+\subsection{Horror design and fear}
+Perron's book-length study of the \textit{Silent Hill} games analyzes the first three games and the series as a whole, placing them within the survival horror genre and examining their narrative structure, imagery, sound, and music \cite{Perron2012SilentHill}. Dudek analyzes the independent game \textit{Slender: The Eight Pages} and argues that even a structurally simple horror game can combine its world design, weather, objectives, storytelling elements, perspective, interactive items, and opponent into an embodied sense of dread \cite{Dudek2021Fear}. Lynch and Martins surveyed 269 undergraduates and found that over half reported fear caused by a game, that sex, sensation-seeking, and empathy shaped how people experienced frightening games, and that interactivity and realism predicted fear \cite{Lynch2015Nothing}.
+
+The empirical study I relied on most is by Zhang et al., which I read in full \cite{Zhang2023DecodingFear}. They had 23 participants play three commercial VR horror games and measured responses with a custom ten-item, seven-point scale and with PANAS-X, a validated emotion questionnaire, completed before and after play. Fear-related emotions (frightened, scared, afraid, jittery) rose significantly after play, and participants reported being reluctant to play alone or at night. The game that participants rated as most realistic combined darkness, realistic scenes, slow walking, and ambient sound, which led the authors to suggest that visual restriction and ambient sound that adds realism may intensify fear. They also found that women reported higher fear on average, and they recommend safeguards: tranquil intermissions, content filters, and support or debriefing after play. Their conclusions come with real limits: a small sample of young, healthy volunteers, three different games, and VR rather than a screen. They themselves suggest adding semi-structured interviews for richer evidence.
+
+\textit{How this shaped ERASED.} The finding on darkness and ambient sound supported two choices: low-key lighting that restricts what the player can see, and room tone and sparse sound instead of constant music. The recommendations on safeguards led me to include an intensity item and a wellness contact in the playtest, and the call for richer qualitative evidence led me to include open-ended questions. Lynch and Martins's finding that realism and interactivity predict fear also fits a first-person, explorable space, and the individual differences they report are a reason I asked about players' horror experience and treat a small sample cautiously. Unlike Zhang et al., I did not measure fear directly.
+
+\subsection{Light and color}
+Geslin et al. showed 85 online participants 24 still images from six genres of video game and asked them to rate how they felt on valence, arousal, and dominance scales \cite{Geslin2016Color}. They related those ratings to measurable color properties of each image. Images with lower brightness, saturation, and value were rated as more negative in valence, and lower brightness went with feeling controlled (fearful) and not dominant (confident). Correlations with arousal were weaker, and color diversity and the number of visually salient pixels also correlated with emotion. They proposed a circumplex model as a ``color scripting'' tool for designers, in which darker, desaturated environments sit toward fear and sadness. They are explicit about the limits: the images were still, the questionnaire was online so screen color could not be controlled, and personal experience and context were not modeled.
+
+\textit{How this shaped ERASED.} This is the main justification for the look of the game: a dark, desaturated, low-key palette is a deliberate choice for fear, and not just a style. Because arousal is the weaker result, I did not claim that color alone produces excitement, and I rely on sound and pacing for that. Because the study used stills, I also could not assume it would transfer to an interactive level, which is a reason the playtest asks about atmosphere directly.
+
+\subsection{Evaluating player experience}
+Researchers have built questionnaires for player experience, including the Game Experience Questionnaire, which measures components such as immersion, flow, tension, and challenge \cite{IJsselsteijn2013GEQ}. The Player Experience Inventory was built for games user research and measures both the immediate effects of design choices, such as audiovisual appeal and ease of control, and the emotional experiences that follow, such as immersion and mastery \cite{Abeele2020PXI}. Brown and Cairns divided immersion into three levels (engagement, engrossment, and total immersion) and noted that a game can have a realistic world and atmospheric sound and still fail to immerse \cite{Brown2004Immersion}, which is a reason I did not assume atmosphere equals immersion. For small samples, Virzi found that four or five participants detected about 80\% of usability problems and that the most severe problems tended to appear among the first few \cite{Virzi1992Refining}. That finding concerns discovering problems and not estimating averages. Isbister and Schaffer collect practical methods for game usability \cite{Isbister2008GameUsability}. Section~\ref{sec:metrics} explains what I used and why.
+
+\subsection{Existing games}
+Several games sit near ERASED. \textit{Gone Home} tells a family's story through objects left in an empty house \cite{GoneHome2013}. \textit{Amnesia: The Dark Descent} and \textit{P.T.} are widely discussed examples of horror that takes away or limits combat and relies on vulnerability and atmosphere \cite{Amnesia2010,PT2014}. Fern{\'a}ndez-Vara's examples of remains, such as the scribbled messages in \textit{Portal} and the audio recordings and graffiti in \textit{BioShock}, are close to ERASED's clue types.
+
+\textit{Where ERASED differs.} Those games are the work of large teams over long periods, and their techniques are discussed informally by designers. I do not claim a new technique. The contribution of ERASED is a documented, integrated case: one narrative, one palette, one sound approach, and a puzzle that depends on reading the environment, evaluated together. Most of the research above studies a single factor (color, or fear, or immersion) in isolation, and this project tries to apply the findings together and report honestly on what happened.
+
+%=====================================================================
+\section{Methods}
+%=====================================================================
+This section describes what I built and why. Most of it concerns design choices. How the pieces are implemented is described in Appendix~\ref{app:architecture}. Five design rules guided the work and recur below:
+\begin{enumerate}
+  \item Every mechanic exists to reveal the story, and every image and sound is meant to be explored, not just watched.
+  \item Each clue reveals one fact, so no single object carries too much.
+  \item Nothing important is posted in the open. The player has to notice, connect, and infer.
+  \item The look is one consistent, stylized visual language, and color is rationed so that rare colors carry meaning.
+  \item The horror comes from vulnerability, atmosphere, and routine institutional indifference, not from combat or gore.
+\end{enumerate}
+
+\subsection{What is mine and what is borrowed}
+Following the template's request to separate prior and current work, I list it here. \emph{Borrowed or adapted:} the modular environment kits and many props from the Fab marketplace, which I re-lit, rearranged, and dressed; the engine itself; the ideas from the literature in Section~\ref{sec:prior}. \emph{Mine:} the story and its structure; the level layout and flow; the relighting and color grade; every clue's text and graphic; the puzzle design; the casting call and voice direction; the sound design; and the interface and logic (Appendix~\ref{app:architecture}). \emph{Created with help or tools:} some clue graphics were produced with scripts, the radio voice was synthesized, and I used an AI assistant during development, as disclosed in Section~\ref{sec:ethics}. The composer and the voice actors contributed the music and the principal performances.
+
+\subsection{Narrative design}
+The story is delivered mainly through the environment, but not only through it. The game opens with narration over an illustrated intro sequence that gives the player the context and sets up the premise: Margaret remembers Matt and no one else does. After the opening there are no flashbacks or long cutscenes, and everything else is discovered. The backstory is a government memory program sold as trauma treatment, a planned leak, a crash that was no accident, and a broadcast scheduled for midnight. I split it into pieces and attached each piece to an object, so that, following the idea of indexical storytelling, the plot is something the player reconstructs.
+
+I wrote the narrative as an outline with three spaces: an entrance and hallway, a tiled laboratory, and a science lab holding the device. The mystery escalates in order: unease at a face scanner that recognizes Margaret, curiosity at a staff board with two empty slots, dread at a wall of patient charts, fear at a cold incident log, urgency from a radio and a government memo, and finally emotion and cleverness at Matt's progress report. The staff are written as ordinary employees doing a job, so the horror comes from routine and indifference, not from villains.
+
+Several decisions along the way narrowed the story. I removed a planned twist about the hospital, replaced a television with a radio to keep the demonstration slice small, and cut a UV-flashlight clue and a photo-date code. I also rejected posting the code anywhere in the open, so that the puzzle depends on inference.
+
+\subsection{Visual design}
+The environment began as bright, neutral modular kits that read as a working hospital. A relighting pass replaced the default lighting with low-key practical lights, flickering fluorescents, and deep shadow, and a color grade pushed the image toward a teal and green palette (Figure~\ref{fig:relight}). The palette uses near-black and deep greens for the space, a pale grey-green for highlights, warm brown for wood and paper, and a deep red kept for rare accents. This choice follows Geslin et al.'s finding that darker, less saturated images are associated with fear and sadness \cite{Geslin2016Color}, and it makes the world feel like one place and makes any warm or red object stand out as important.
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/before_relight.jpg}\\[2pt]
+    {\small (a) Before: neutral kit lighting}
+  \end{minipage}\hfill
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/after_relight.jpg}\\[2pt]
+    {\small (b) After: relighting and color grade}
+  \end{minipage}
+  \caption{The same laboratory before and after the relighting and color grading pass.}
+  \label{fig:relight}
+\end{figure*}
+
+\textit{An alternative I rejected.} Photogrammetry rebuilds a 3D model from many overlapping photographs of a real place, and LiDAR captures a space's shape by measuring distances with laser pulses. I tested scans of real rooms made with these methods as set pieces, which promised realistic detail without modeling it by hand. They worked technically, but their realism clashed with the stylized look already established, so I cut them in favor of a consistent visual language. This is a decision to give up detail for coherence, and I did not test it against players, so the only evidence for it is my own judgment of the images side by side. I discuss its cost in Section~\ref{sec:results}.
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}{0.34\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/level_layout.jpg}\\[2pt]
+    {\small (a) Top-down layout of the main level}
+  \end{minipage}\hfill
+  \begin{minipage}{0.43\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/clue_notebook_ingame.jpg}\\[2pt]
+    {\small (b) A clue placed on a laboratory workstation}
+  \end{minipage}
+  \caption{The level layout and an example of a clue placed in the space.}
+  \label{fig:layout}
+\end{figure*}
+
+\subsection{Clue design}
+Clues are designed as in-world objects, not as menu items: a patient chart, a staff incident log, a termination notice, a progress report, a handwritten notebook, a laptop email, a memo, a voicemail, and a radio broadcast. Documents are written in a flat, bureaucratic register so the world reads as real before it reads as frightening. Each clue is matched to a short voiced line so the same fact reaches the player through sight and sound, and each graphic is made to look like a physical object with believable wear and handwriting, because clean, digital-looking clues would break the illusion that the place was recently used. Clues were drawn and composed in Procreate Dreams and with scripts, and some were revised several times so that the image, the voiced line, and the object in the room all said the same thing.
+
+\subsection{Puzzle design}
+The puzzles (Figure~\ref{fig:ingame}) exist to give exploration a purpose, so each is a small test of whether the player has understood the space. The player must (1) enter through a face scanner, (2) notice that the inner door has no power, find a missing fuse in a maintenance area, and restore it at a breaker panel, (3) collect evidence in the tiled laboratory, and (4) enter a code at the device in the final room to halt the broadcast. The code is deliberately not posted anywhere. The device prompt asks for an ``H.L.\ value,'' and a progress report defines it as the Hale Limit, a figure Margaret herself discovered. In early versions the code could be read straight off a single clue. After feedback that it was too easy, I split it: part of the number appears in Margaret's notebook and the rest in the incident log, and the player must read both and combine them. A keypad allows five attempts before the player loses, so the stakes are real but recoverable. The alternative I considered, and rejected, was a longer sequence of unrelated locked doors, because it would have added length without asking the player to understand more of the story.
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/game_camera_clue.jpg}\\[2pt]
+    {\small (a) A camera-monitor clue: four security feeds and a sticky note with an employee number}
+  \end{minipage}\hfill
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/game_breaker_world.jpg}\\[2pt]
+    {\small (b) The breaker panel in the world, with the ``PRESS F'' prompt}
+  \end{minipage}\\[6pt]
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/game_breaker_ui.jpg}\\[2pt]
+    {\small (c) The breaker panel interface: switches F1 to F4, with F4 off, ``POWER: OFF,'' and a ``RESTORE POWER'' button}
+  \end{minipage}\hfill
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/game_final_room.jpg}\\[2pt]
+    {\small (d) The final room, with the device that must be stopped}
+  \end{minipage}
+  \caption{Views from the build. Clues and puzzles are examined in place, and every examinable object shows the same prompt (b).}
+  \label{fig:ingame}
+\end{figure*}
+
+\subsection{Level flow and guiding attention}
+The level is a chain of three spaces (Figure~\ref{fig:layout}). I chose not to use waypoints or a quest log, so the space has to direct attention. I used three tools: light (pools of cold light and flickering fixtures draw the eye to desks, panels, and doors while the rest stays dark), sound (a distant door slam or a voiced line signals a change), and one consistent prompt on every examinable object, so the player learns one rule and applies it everywhere. That prompt is non-diegetic, which Fern{\'a}ndez-Vara's discussion of extradiegetic indices warns can weaken the fiction \cite{FernandezVara2011GameSpaces}. I chose it anyway because a consistent, clear rule seemed the lesser risk for a first playable. The playtest showed it was not yet enough.
+
+\subsection{Intro and ending}
+The experience opens with a short voiced narration, which carries a large share of the background, while illustrated panels appear and lines of text type onto the screen (Figure~\ref{fig:intro}), followed by a title card. At the ending, the machine winds down with a deactivation sound, the lights cut out, a sound sting plays, a silhouette appears in the doorway, and the screen goes black before the title. A failed final attempt ends the game differently, so the five-attempt limit has consequences.
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/game_intro_road.jpg}\\[2pt]
+    {\small (a) Typed text: ``We were running out of time. There was s\_''}
+  \end{minipage}\hfill
+  \begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/game_intro_hospital.jpg}\\[2pt]
+    {\small (b) Typed text: ``Nobody here has heard of Matt.''}
+  \end{minipage}
+  \caption{Two moments from the illustrated intro. Text types onto the screen over the panels, and the first line is caught mid-typing in (a).}
+  \label{fig:intro}
+\end{figure*}
+
+\subsection{Voice, sound, and music}
+Voice casting was done through a written casting call, and I reviewed submissions from several voice actors until I found two with the cadence each role needed: Liv Pompili as Margaret and Jimmy Xu as Matt. They received line-by-line scripts with direction on delivery. A composer, Jackson Swingler, wrote original music. I used a synthesized voice only for the radio broadcast, which is meant to sound impersonal, and I chose human actors for the characters because their performance carries the emotion. Sound design carries dread where the visuals stay quiet: room tone, distant door slams, a radio broadcast, a voicemail, and an ending sting. Voice lines are timed to the player's position and progress, so a line about a document plays only after the player has encountered the information it depends on.
+
+%=====================================================================
+\section{Evaluation Metrics}
+\label{sec:metrics}
+%=====================================================================
+\subsection{What I measured and why}
+Each research question needed a measurable proxy. I used an anonymous questionnaire that players completed after playing the build, taking about ten to fifteen minutes (the full text is in Appendix~\ref{app:questionnaire}). Statements were rated from 1 (strongly disagree) to 5 (strongly agree), followed by open-ended questions. This follows the design of Zhang et al., who combined rating scales with interviews for a small horror study \cite{Zhang2023DecodingFear}, and Geslin et al., who also measured emotional response with ratings \cite{Geslin2016Color}. I grouped the items by construct (Table~\ref{tab:constructs}).
+
+\begin{table}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.17\linewidth} p{0.1\linewidth} p{0.65\linewidth}@{}}
+\toprule
+Construct & Items & What it captures \\
+\midrule
+Playability & 4--7 & Clear movement, clear interaction, knowing what to do next, readable text (RQ2) \\
+Story & 8--10 & Puzzles challenging but fair, clues aiding understanding, curiosity (RQ1) \\
+Atmosphere & 11--12 & Lighting and setting felt tense, sound added to the mood (RQ2) \\
+Intensity & 13 & Some parts too intense or uncomfortable (RQ3; lower is better) \\
+Open-ended & 14--18 & Where players got stuck, what stood out, their reading of the story, what to change \\
+\bottomrule
+\end{tabular}
+\caption{The questionnaire constructs and the research question each addresses.}
+\label{tab:constructs}
+\end{table}
+
+Question 16, ``what do you think is going on in the story?'', works as a comprehension check for RQ1. If players can describe the memory-erasing device, the midnight deadline, and Margaret's role in their own words, the environment has carried the story, which is a stronger test than asking players to rate how clear it was. Item 13 is reported alone because ``too intense'' is the opposite of what the other items measure and should not be averaged with them.
+
+\subsection{Why a custom questionnaire, and what else I considered}
+Validated instruments exist, including the Game Experience Questionnaire \cite{IJsselsteijn2013GEQ} and the Player Experience Inventory \cite{Abeele2020PXI}. I considered both. The Player Experience Inventory's functional constructs (ease of control, audiovisual appeal) roughly parallel my playability and atmosphere items \cite{Abeele2020PXI}, which supports the choice of what to ask about. But the full instruments are long and ask general questions about flow and competence, and would have taken longer than a casual volunteer would give a short playtest. Their questions also do not address what I needed to learn: whether clues were understood, whether the player knew where to go, and whether the horror was tolerable. I therefore wrote a short, specific instrument. The cost is that my questions have not been tested for reliability the way established instruments have. Zhang et al. checked the reliability of their custom scale with split-half and theta coefficients \cite{Zhang2023DecodingFear}; with eight participants that check would not be meaningful for mine.
+
+I also considered several other measures and rejected them (Table~\ref{tab:rejected}). A pre- and post-play emotion scale such as PANAS-X, used by Zhang et al., is 60 items long and measures emotion, which is only one aspect of the experience. I felt it did not fit ERASED and would not capture what I most needed to measure: whether clues were understood, whether players knew where to go, and whether the game was tolerable. Physiological measures (heart rate, skin response) and gaze tracking need equipment I did not have. Logging completion time, keypad attempts, and places where players stopped would give evidence that does not rely on self-report, but it requires adding logging to the build, and I spent my time building and finishing the game itself. A comparison build with different lighting would let me attribute effects to the relighting, but needs many more participants.
+
+\begin{table}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.34\linewidth} p{0.58\linewidth}@{}}
+\toprule
+Measure & Why not used \\
+\midrule
+Game Experience Questionnaire, Player Experience Inventory & Too long for casual volunteers; general constructs \\
+PANAS-X pre/post & 60 items; measures emotion only, not what I most needed to know \\
+Heart rate, gaze tracking & No equipment \\
+Logged completion time and attempts & Needs instrumented build \\
+Comparison build & Needs many more players \\
+\bottomrule
+\end{tabular}
+\caption{Other metrics considered and why I did not use them.}
+\label{tab:rejected}
+\end{table}
+
+\subsection{What counts as success}
+I defined success at three levels. The \emph{minimum} is that players can start the game, reach the device, and describe the premise. The \emph{target} is a construct mean clearly above the scale midpoint of 3 for story, atmosphere, and playability, and a low mean for intensity. The \emph{best case} would be that all players finish unaided, summarize the story accurately, report tension or unease, and show no systematic confusion about where to go. I set these thresholds informally, not before the playtest. The analysis is descriptive, with no significance tests: item means, standard deviations, ranges, and each participant's own construct mean, so one very positive or negative person is visible instead of averaged away. I read and grouped the open-ended answers by theme myself, without a second coder.
+
+\subsection{Participants and procedure}
+Participants were adults who volunteered to play the build and answered anonymously. The questionnaire also asked how often they play video games and horror games. I did not collect names, ages, or other identifying information, and I did not record play sessions. The evidence is therefore the players' own reports; I collected no behavioral logs or physiological data. Section~\ref{sec:ethics} describes consent and safeguards.
+
+%=====================================================================
+\section{Results and Discussion}
+\label{sec:results}
+%=====================================================================
+\subsection{Results}
+\NN\ participants completed the questionnaire. Their gaming habits varied: three played games daily, two weekly, two monthly, and one a few times a year. Horror experience also varied, from never to weekly. The group means are in Table~\ref{tab:groups} and Figure~\ref{fig:results}, and the item-level results are in Table~\ref{tab:items}. Raw responses are in the repository and are not reproduced in the text.
+
+\begin{table}
+\centering
+\small
+\begin{tabular}{@{}l c c l@{}}
+\toprule
+Construct & Items & Mean (1--5) & Individual means \\
+\midrule
+Playability & 4 & \Mplay & 3.50--4.75 \\
+Story & 3 & \Mstory & 3.33--4.67 \\
+Atmosphere & 2 & \Matmo & 4.00--5.00 \\
+Too intense (lower is better) & 1 & \Mintense & 1--2 \\
+\bottomrule
+\end{tabular}
+\caption{Group means across participants (n = \NN).}
+\label{tab:groups}
+\end{table}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\linewidth]{figures/results_means.png}
+  \caption{Mean rating by construct (bar) and each participant's own mean (dot). *Lower is better. n = \NN.}
+  \label{fig:results}
+\end{figure}
+
+\begin{table}
+\centering
+\footnotesize
+\begin{tabular}{@{}r l c c c@{}}
+\toprule
+Item & Statement (shortened) & Mean & SD & Range \\
+\midrule
+4 & Clear how to move & 4.38 & 0.74 & 3--5 \\
+5 & Clear how to interact & 4.38 & 0.52 & 4--5 \\
+6 & Knew what to do next & 4.25 & 0.71 & 3--5 \\
+7 & Text and notes readable & 4.38 & 0.52 & 4--5 \\
+8 & Puzzles challenging but fair & 4.12 & 0.64 & 3--5 \\
+9 & Clues helped the story & 4.38 & 0.74 & 3--5 \\
+10 & Curious what happens next & 4.38 & 0.52 & 4--5 \\
+11 & Lighting and setting tense & 4.88 & 0.35 & 4--5 \\
+12 & Sound added to mood & 4.50 & 0.53 & 4--5 \\
+13 & Too intense or uncomfortable & 1.50 & 0.53 & 1--2 \\
+\bottomrule
+\end{tabular}
+\caption{Item-level statistics (n = \NN, scale 1--5).}
+\label{tab:items}
+\end{table}
+
+Most participants' answers to question 16 described the central premise in their own words: a memory-erasing device built by a program in which the main character and her partner (called her boyfriend or husband by participants) were involved, set to be used at midnight, which she must stop. One answer was vaguer, saying only that the environment was revealing a disturbing event. Question 15 showed what stood out: notes and written clues, the lighting in the main area, and the sound.
+
+Questions 14 and 17, however, showed a consistent pattern. Every participant reported a brief moment of being unsure which object to inspect, whether they had examined an object fully, what the next objective was, or whether they had missed a clue. Six of the eight asked for clearer visual guidance as the first thing to change: more noticeable interactable objects, a clearer next objective, or a sign of how many clues had been collected. One asked for more sound variation between areas, and one asked for more varied clues and more keys for the keypad. I grouped each open-ended answer by what it was mainly about, so these are counts of how many of the \NN\ answer sets raised something.
+
+\subsection{Discussion}
+\textbf{RQ1 (story).} Story ratings were high and the free-text summaries were mostly accurate, which suggests that the opening narration, the environment, the clues, and the voice lines together carried the premise. Because the opening narration states the premise directly, the ratings reflect the narration as well as the environment. This is the strongest result, because question 16 tests understanding directly instead of asking players to rate it. It is consistent with the idea that a story can be built into the space and the player's actions, so that players piece it together instead of only receiving backstory exposition \cite{FernandezVara2011GameSpaces}.
+
+\textbf{RQ2 (atmosphere and playability).} Atmosphere had the highest mean, and seven of the eight participants gave the lighting item a 5. Free-text answers named lighting and sound as memorable. This is in line with the suggestion that darkness and ambient sound add to the experience of fear \cite{Zhang2023DecodingFear} and with the color findings \cite{Geslin2016Color}, but I did not vary either factor, so I cannot say which choice caused the effect. Playability ratings were also high, but the open-ended answers qualify that: the numeric items about movement and interaction mostly say the controls were clear, while the written answers say players were not sure what \emph{to} interact with or where to go. The two are measuring different things. My conclusion is that guiding attention is a narrative problem as much as a usability problem. When the story lives in the environment, a player who misses an object misses part of the story.
+
+This also connects back to the diegetic tension in Section~\ref{sec:prior}. Players asked for objects to stand out more and for clearer objectives, which pushes toward stronger visual signals. A designer who wants those signals to stay inside the fiction has options (a light on the object, a sound, a diegetic marker) that I did not have time to try. The lowest-rated item in this data was ``puzzles challenging but fair'' (mean \Mfair), which is still high. Together with the earlier feedback that the code was too easy, this suggests the redesigned puzzle landed near the intended difficulty, though one question cannot separate ``fair'' from ``challenging.'' Several participants also wrote that they wanted to keep exploring or would play a longer version, a sign of engagement of the kind Brown and Cairns describe \cite{Brown2004Immersion}, although I did not measure immersion itself.
+
+\textbf{RQ3 (comfort and tension).} Ratings of ``too intense'' were low (every response was \Mintenserange), which fits the design. ERASED uses horror elements such as dark spaces, sparse sound, and an unsettling premise to build tension and unease. It is not meant to be so frightening that players want to stop. One participant wrote that it ``felt spooky without being overwhelming,'' which is close to what I intended. The item measures discomfort and not fear, and unlike Zhang et al., who measured fear before and after play, I have no direct measure of how scary players found it \cite{Zhang2023DecodingFear}.
+
+\textbf{Limitations and alternate explanations.}
+\begin{itemize}
+  \item \emph{Sample.} \NN\ people, recruited informally and likely friendly to the developer, may rate generously, and the results should not be generalized to all players. Small samples can still reveal many usability problems \cite{Virzi1992Refining}, which fits the consistent navigation comments, but they cannot estimate averages precisely.
+  \item \emph{Ceiling effects.} Almost every rating was 4 or 5, so the scale could not separate good from excellent. Small differences between items (for example 4.12 and 4.38) should not be over-read, since chance and a few people's mood could produce them.
+  \item \emph{Opening narration.} The story ratings reflect the narrated intro as well as the environment, and I did not test a version without it.
+  \item \emph{Alternate explanation for the story result.} Participants who play often, or play horror, may already know the genre conventions of the memory-erasure premise, which would help them infer the story. I cannot separate that from the effect of the environment.
+  \item \emph{No baseline or comparison.} There was no control build, so I cannot attribute the ratings to the relighting, the audio, or the clue design.
+  \item \emph{Custom questionnaire and self-reported answers.} Asking players is the usual way to learn how a game felt, and Zhang et al.\ also relied on questionnaires \cite{Zhang2023DecodingFear}. The limit is that my questions are new and their reliability was not checked (Section~\ref{sec:metrics}).
+  \item \emph{Scope.} One short level means the results say little about whether environmental storytelling would hold up across a full game.
+\end{itemize}
+
+\textbf{What I changed and would change next.} The puzzle was redesigned in response to informal feedback that it was too easy. The cut of the scans trades realism for consistency, and no participant mentioned the stylized look as a problem, but I did not test the alternative. Based on the playtest, the next steps are stronger emphasis on interactable objects, clearer cues for the next objective, clue traces placed earlier in the experience, subtitles and colorblind support, more rooms, and a larger, more varied playtest with at least one comparison condition.
+
+%=====================================================================
+\section{Ethical Considerations}
+\label{sec:ethics}
+%=====================================================================
+\textbf{Human participants.} The playtest involved human participants, so I prepared a human subjects proposal and an informed consent form following Occidental's process, in the spirit of the principles of respect for persons, beneficence, and justice in the Belmont Report \cite{Belmont1979}. Participants had to be at least 18, were told the purpose and that I was testing the game and not them, could skip any question or stop at any time, and were asked not to write their names. No identifying data were collected, and the questionnaire ends with the contact for Occidental's student health and wellness center for anyone who felt uneasy after playing. The anonymous responses are stored in the repository.
+
+Zhang et al. screened participants to healthy 18- to 30-year-olds, and found that fear-related emotions rose significantly after play and that participants felt less secure afterward, so they recommend support or debriefing after horror play \cite{Zhang2023DecodingFear}. My questionnaire included an intensity item and listed support contacts for anyone who felt uneasy after playing.
+
+\textbf{Representation of memory, harm, and mental health.} The story concerns memory erasure, institutional coercion, and the death of a loved one. A survey of the 96 top-selling games of 2011 to 2013 found that 23 depicted a character with mental illness, and that most of the 42 such characters fit a ``homicidal maniac'' stereotype, linking mental illness to dangerous and violent behavior \cite{Shapiro2016Graphic}. I therefore avoided depicting a real psychiatric condition or portraying people with memory loss as dangerous. The harm in ERASED is done to people by an institution, and the program's cover story is trauma treatment, which I treat as a lie told to staff and not as an accurate description of treatment.
+
+\textbf{Bias, diversity, and access.} I did not collect demographic information, so I cannot say how the results would differ across groups of players, and the playtest group was small and likely friendly to the developer. Prior work found differences in fear reports by gender \cite{Zhang2023DecodingFear}, while research on color and emotion also notes that personal experience can influence how people respond to visual environments \cite{Geslin2016Color}. These findings are a reminder that the same design choices may not affect every player in the same way. Players' familiarity with horror games, cultural backgrounds, and individual experiences could all influence how they interpret the story and respond to its atmosphere, and I did not collect enough information to examine these differences.
+
+There are also accessibility issues that affect who can comfortably play the game. The build does not currently include subtitles or colorblind support, which creates barriers for deaf or hard-of-hearing players and players with color vision differences. The teal and green palette, along with the occasional red accent, may also make certain visual details harder to distinguish. Flickering lights are another concern because they may pose a risk to players with photosensitive conditions. Before a public release, the game would need a content warning and an option to reduce or disable flickering.
+
+Access is also affected by the hardware and software requirements. The game requires a reasonably powerful Windows computer, and developing or modifying it requires a large game engine and additional tools. These requirements may make the project difficult to access for students or players who do not have the necessary hardware, software, or financial resources. This is a limitation beyond the experience of playing the game itself: the ability to develop, modify, and study projects like this is also affected by access to the tools they require. These issues can create barriers both locally, for people with limited access to suitable computers, and more broadly for people in regions where the cost and availability of this equipment may be greater obstacles.
+
+\textbf{Labor, credit, and generative AI.} Two voice actors recorded the principal roles and a composer wrote the music, and I name them in this paper. I chose human performers for the characters partly because a synthesized voice could take work from actors and would sound flat for an emotional story. Environment assets from the Fab marketplace and other creators are used under their licenses and credited, including a CC BY 4.0 asset, and are not redistributed in the repository.
+
+I used generative AI in this project, and I want to state that plainly. The radio broadcast voice was synthesized with an open-source text-to-speech model and not recorded by an actor; the principal characters are human actors. I used an AI assistant (Claude, from Anthropic) during development for brainstorming, for debugging and explaining Blueprint logic, and for writing Python scripts that helped produce and process some of the clue graphics. I used Procreate Dreams for some clues. The design decisions, the story, the level, and the implementation in the engine are my own work.
+
+\printbibliography
+
+\appendix
+
+%=====================================================================
+\section{Replication Instructions}
+\label{app:replication}
+%=====================================================================
+The repository is at \url{\repourl}. It contains the paper's \LaTeX\ source, the anonymous questionnaire data and original forms in \texttt{data/}, and a list of third-party assets in \texttt{ASSETS.md}. The raw questionnaire responses are included so that another student can inspect the original data and compare them with the results reported in this paper. A packaged, playable Windows build of the game is available at \url{\gamelink}. The Unreal Engine project itself is not included in the repository because it is several gigabytes and contains third-party assets that cannot be redistributed. It is available from me on request, and its design and organization are documented in Appendix~\ref{app:architecture}.
+
+To build the paper, run \texttt{make} in the repository root, or run \texttt{latexmk -pdf document}. This requires a \LaTeX\ distribution with Biber installed.
+
+To rebuild the game, use a Windows 10 or 11 (64-bit) machine with Unreal Engine 5.8, installed through the Epic Games Launcher, and Visual Studio 2022 with the ``Game development with C++'' workload and the Windows SDK. The compiler and SDK versions should match the requirements listed in Epic's documentation for Unreal Engine 5.8. Using an incompatible toolchain may prevent the project from packaging and can produce the error ``SDK Not Setup''.
+
+Once the project files are available, open the \texttt{.uproject} file in Unreal Engine. Third-party Fab assets that cannot be redistributed must be obtained separately from the Fab marketplace and added to the project folders listed in \texttt{ASSETS.md}. These assets are required for the project to appear as intended.
+
+To package a playable build, select Platforms, then Windows, then Package Project, and choose an empty output folder. Before packaging, open Project Settings and select Packaging. Confirm that the main level is included in the list of maps to package. Under Maps \& Modes, confirm that it is set as the default map. The result should be a folder containing an \texttt{.exe} file. To share the playable build, zip the entire output folder. The game runs without installation, and Alt+F4 quits.
+
+To reproduce the evaluation, the original questionnaire and the anonymous responses (\texttt{questionnaire\_responses\_anonymous.csv}) are available in \texttt{data/}. The group means are calculated by averaging all item responses within each construct across participants, as reported in Tables~\ref{tab:groups} and~\ref{tab:items}. The numbers used in the paper's text are defined in \texttt{stats.tex}, so the reported results can be checked against the original responses.
+
+%=====================================================================
+\section{Code Architecture Overview}
+\label{app:architecture}
+%=====================================================================
+All gameplay logic is written in Unreal's Blueprint visual scripting language, in which logic is a graph of connected nodes that run in response to events such as the player entering an area or pressing a key. I organized the logic around a small number of reusable classes, so new content is added by configuring an instance and not by writing new logic. Figure~\ref{fig:arch} shows how they connect.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=7mm and 12mm,
+  box/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,inner sep=3pt,minimum height=8mm,fill=gray!8},
+  ui/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,inner sep=3pt,minimum height=8mm,fill=blue!6},
+  gi/.style={draw,thick,rounded corners=2pt,align=center,font=\footnotesize,inner sep=3pt,minimum height=8mm,fill=green!10},
+  arr/.style={-{Stealth[length=2mm]},thin}]
+\node[box] (lvl) {Level Blueprint};
+\node[ui,right=of lvl] (intro) {WBP\_INTRO};
+\node[ui,right=of intro] (title) {WBP\_TitleCard};
+\node[box,below=12mm of lvl] (vt) {BP\_VoiceTrigger};
+\node[gi,right=of vt] (gi) {GI\_Erased\\[-1pt]\scriptsize flags, voice queue};
+\node[box,below=12mm of vt] (clue) {BP\_Clue\\[-1pt]\scriptsize (+ camera, laptop variants)};
+\node[ui,right=of clue] (msg) {WBP\_Message\\[-1pt]\scriptsize + monitor, laptop screens};
+\node[box,right=18mm of gi] (key) {BP\_Keypad};
+\node[ui,below=of key] (wk) {WBP\_Keypad};
+\node[box,right=18mm of key] (end) {BP\_Ending};
+\node[ui,below=of end] (wend) {WBP\_EndText};
+\draw[arr] (lvl) -- (intro);
+\draw[arr] (intro) -- (title);
+\draw[arr] (vt) -- (gi);
+\draw[arr] (clue) -- (msg);
+\draw[arr] (clue) -- (gi);
+\draw[arr] (key) -- (wk);
+\draw[arr] (key) -- (end);
+\draw[arr] (end) -- (wend);
+\end{tikzpicture}
+\caption{Main Blueprint classes and how they call each other. Green is persistent game-wide state, blue is on-screen interface, gray is world logic.}
+\label{fig:arch}
+\end{figure*}
+
+\textbf{Game-wide state.} \texttt{GI\_Erased} is a custom Game Instance, an object that persists for the whole play session. It holds an array of named \emph{flags} recording what the player has done, with functions \texttt{AddFlag}, \texttt{HasFlag} (a pure function that only reads state), and \texttt{ClearFlags}, and an event that queues voice lines so that two lines never overlap. Keeping this state in one place means any other class can ask ``has the player seen X?'' without the classes knowing about each other.
+
+\textbf{Voice triggers.} \texttt{BP\_VoiceTrigger} is a box trigger placed in the world. When the player-controlled pawn enters, it checks whether a required flag is present, then runs only once, then either plays a sound directly or hands it to the queue in \texttt{GI\_Erased}. This is how a line is made to play only after the player has seen the information it refers to.
+
+\textbf{Clues.} \texttt{BP\_Clue} is the single reusable examinable object. Its message, picture, panel choice, and up to three voice lines are instance-editable properties, so each clue in the level is the same Blueprint configured differently. It shows a floating ``Press F'' prompt when the player is in range, then opens a pop-up widget, \texttt{WBP\_Message}, showing the clue image. Two variants handle clues that need a different screen: \texttt{BP\_CameraClue} (with \texttt{WBP\_CameraMonitor}) and \texttt{BP\_LaptopClue} (with a landscape \texttt{WBP\_LaptopScreen}).
+
+\textbf{Puzzles.} The face scanner, the fuse and breaker pair, and the powered doors are placed actors with small graphs of their own. \texttt{BP\_Keypad} opens \texttt{WBP\_Keypad}, a widget with a code box and buttons. A \texttt{CheckCode} function compares the entry with the answer, counts attempts, and locks out after five. On a correct entry \texttt{BP\_Keypad} starts the win sequence in \texttt{BP\_Ending}.
+
+\textbf{Intro and ending.} The Level Blueprint starts the intro audio, disables player input, and creates \texttt{WBP\_INTRO}, a widget that types its lines and shows memory images with timed delays before handing off to \texttt{WBP\_TitleCard}. \texttt{BP\_Ending} exposes \texttt{StartWin} and \texttt{StartLoss}. The win chain ignores input, waits, fades the camera, and adds an end-text widget to the screen.
+
+\textbf{Why this organization.} Reuse through configuration (one clue class, one voice trigger class, and a shared flag store) replaces many one-off graphs, which kept the project manageable for one developer. It also separates three concerns: what the player sees (the widgets), what happens in the world (the actors), and what the game remembers (the Game Instance).
+
+\textbf{Extending the project.} To add a clue, place a \texttt{BP\_Clue} (or a camera or laptop variant) in the level and set its message, picture, and voice-line properties on the instance. To add a voice line, place a \texttt{BP\_VoiceTrigger}, assign its sound and the flag it requires, and let it call the queue in \texttt{GI\_Erased}. To change the final code, edit the answer compared in \texttt{CheckCode} in \texttt{WBP\_Keypad}, then update the clue graphics that carry it.
+
+%=====================================================================
+\section{Questionnaire}
+\label{app:questionnaire}
+%=====================================================================
+The questionnaire was anonymous and took about ten to fifteen minutes. Items 4 to 13 used the scale 1 = strongly disagree to 5 = strongly agree.
+
+\textit{Part 1: About you.} (1) I am at least 18 years old. (2) How often do you play video games? (3) How often do you play horror games?
+
+\textit{Part 2: Controls and clarity.} (4) It was clear how to move around. (5) It was clear how to interact with objects. (6) I usually knew what to do next. (7) The text and notes I found were easy to read.
+
+\textit{Part 3: Puzzles and story.} (8) The puzzles were challenging but fair. (9) The clues helped me understand the story. (10) I was curious to find out what happens next.
+
+\textit{Part 4: Atmosphere.} (11) The lighting and setting felt tense. (12) The sound added to the mood. (13) Some parts were too intense or uncomfortable for me.
+
+\textit{Part 5: In your own words.} (14) Where did you get stuck or confused? (15) Which moment or object stood out to you most? (16) What do you think is going on in the story? (17) What is the first thing you would change? (18) Is there anything else you would like to tell me?
+
+\end{document}
